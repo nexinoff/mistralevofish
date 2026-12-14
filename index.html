@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Глубина — симулятор эволюции рыб</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#03111d;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none}
+#canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
+.hidden{display:none!important}
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+.panel{position:absolute;background:rgba(3,20,34,.55);border:1px solid rgba(120,200,255,.16);border-radius:14px;padding:12px 16px;backdrop-filter:blur(8px);color:#d5ecff;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#stats{top:14px;left:14px;width:250px}
+#stage-line{font-size:13px;letter-spacing:.06em;color:#8fd0ff;margin-bottom:6px;display:flex;justify-content:space-between}
+.bar-wrap{height:10px;background:rgba(255,255,255,.1);border-radius:6px;margin-bottom:7px;overflow:hidden}
+.bar{height:100%;border-radius:6px;transition:width .12s linear}
+#hp-bar{background:linear-gradient(90deg,#ff5d5d,#ff9d5d)}
+#xp-bar{background:linear-gradient(90deg,#ffd75d,#7dff8a)}
+.bar-label{font-size:10px;color:rgba(213,236,255,.6);margin-bottom:2px;letter-spacing:.08em}
+#score-panel{top:14px;right:14px;text-align:right;min-width:130px}
+#score{font-size:26px;font-weight:700;color:#fff;line-height:1.1}
+#best{font-size:11px;color:#8fd0ff}
+#dash-panel{bottom:14px;left:14px;width:190px}
+#dash-label{font-size:10px;letter-spacing:.1em;color:#8fd0ff;margin-bottom:3px}
+#dash-bar{background:linear-gradient(90deg,#5cc8ff,#a8e6ff)}
+#minimap-panel{bottom:14px;right:14px;padding:8px}
+#minimap{display:block;border-radius:8px}
+#controls-hint{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);font-size:12px;color:rgba(213,236,255,.55);z-index:5;pointer-events:none;transition:opacity 1.2s;white-space:nowrap}
+#banner{position:fixed;top:16%;left:0;right:0;text-align:center;font-size:min(38px,6vw);font-weight:800;letter-spacing:.08em;color:#bfe6ff;opacity:0;pointer-events:none;z-index:8;text-shadow:0 0 24px rgba(90,190,255,.9),0 2px 6px rgba(0,0,0,.6)}
+#banner.show{animation:banner 2.8s ease forwards}
+@keyframes banner{0%{opacity:0;transform:scale(.75)}12%{opacity:1;transform:scale(1.06)}22%{transform:scale(1)}72%{opacity:1}100%{opacity:0;transform:scale(1.02)}}
+.overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,rgba(4,22,38,.55),rgba(2,10,18,.85));z-index:10;backdrop-filter:blur(3px)}
+.menu-box{max-width:680px;width:calc(100% - 40px);text-align:center;color:#d5ecff;animation:rise .5s ease}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+h1{font-size:min(64px,11vw);font-weight:900;letter-spacing:.12em;background:linear-gradient(180deg,#bfeaff,#4da3e8 60%,#2b6fd9);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:0 0 40px rgba(80,170,255,.35);margin-bottom:4px}
+h2{font-size:min(40px,8vw);font-weight:800;letter-spacing:.08em;color:#eaf6ff;margin-bottom:6px}
+h2.go{color:#ff7d7d;text-shadow:0 0 30px rgba(255,90,90,.5)}
+.subtitle{font-size:14px;letter-spacing:.28em;text-transform:uppercase;color:#7fb8e8;margin-bottom:22px}
+.hint{font-size:15px;line-height:1.65;color:#a9d2f0;margin-bottom:22px}
+.controls{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-bottom:26px}
+.controls span{font-size:12px;background:rgba(120,200,255,.08);border:1px solid rgba(120,200,255,.18);border-radius:20px;padding:6px 12px;color:#bfe0ff}
+.btn{pointer-events:auto;cursor:pointer;border:none;border-radius:14px;padding:15px 42px;font-size:17px;font-weight:700;letter-spacing:.1em;color:#03222e;background:linear-gradient(180deg,#8be8ff,#3fb6f0);box-shadow:0 6px 28px rgba(60,170,255,.45),inset 0 1px 0 rgba(255,255,255,.6);transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 10px 36px rgba(60,170,255,.6),inset 0 1px 0 rgba(255,255,255,.6)}
+.best-line{margin-top:16px;font-size:12px;color:#6ea6cf;letter-spacing:.1em}
+.cards{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;pointer-events:auto}
+.mut-card{width:172px;padding:18px 14px;border-radius:16px;cursor:pointer;background:rgba(8,34,54,.75);border:1px solid rgba(120,200,255,.22);text-align:center;transition:transform .15s,border-color .15s,box-shadow .15s}
+.mut-card:hover{transform:translateY(-6px);border-color:#7dffb0;box-shadow:0 12px 32px rgba(0,0,0,.4)}
+.mut-icon{font-size:34px;margin-bottom:8px}
+.mut-name{font-size:15px;font-weight:700;color:#fff;margin-bottom:6px}
+.mut-desc{font-size:12px;line-height:1.45;color:#9cc6e8;min-height:36px}
+.mut-pips{margin-top:10px;font-size:10px;letter-spacing:2px;color:#6ee8a0}
+.go-stats{font-size:16px;line-height:2;color:#cfe6ff;margin:18px 0 26px}
+.go-stats b{color:#fff}
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="stats" class="panel">
+    <div id="stage-line"><span id="stage-name">Малёк</span><span id="lvl-name">Ур. 1</span></div>
+    <div class="bar-label">ЗДОРОВЬЕ</div>
+    <div class="bar-wrap"><div id="hp-bar" class="bar" style="width:100%"></div></div>
+    <div class="bar-label">ОПЫТ</div>
+    <div class="bar-wrap" style="margin-bottom:0"><div id="xp-bar" class="bar" style="width:0%"></div></div>
+  </div>
+  <div id="score-panel" class="panel">
+    <div id="score">0</div>
+    <div id="best">Рекорд: 0</div>
+  </div>
+  <div id="dash-panel" class="panel">
+    <div id="dash-label">РЫВОК</div>
+    <div class="bar-wrap" style="margin-bottom:0"><div id="dash-bar" class="bar" style="width:100%"></div></div>
+  </div>
+  <div id="minimap-panel" class="panel"><canvas id="minimap" width="150" height="94"></canvas></div>
+</div>
+
+<div id="controls-hint" class="hidden">Мышь / WASD — плыть · ЛКМ / Space — рывок · P — пауза · M — звук</div>
+<div id="banner"></div>
+
+<div id="overlay-menu" class="overlay">
+  <div class="menu-box">
+    <h1>ГЛУБИНА</h1>
+    <div class="subtitle">симулятор эволюции рыб</div>
+    <p class="hint">Ешь тех, кто меньше. Убегай от тех, кто больше.<br>Набирай опыт, выбирай мутации и пройди путь<br>от малька до левиафана.</p>
+    <div class="controls">
+      <span>🖱️ Мышь — плыть</span><span>⌨️ WASD — тоже</span><span>⚡ ЛКМ / Space — рывок</span><span>⏸️ P — пауза</span><span>🔊 M — звук</span>
+    </div>
+    <button id="btn-start" class="btn">НАЧАТЬ ЭВОЛЮЦИЮ</button>
+    <div id="best-line" class="best-line"></div>
+  </div>
+</div>
+
+<div id="overlay-levelup" class="overlay hidden">
+  <div class="menu-box">
+    <h2>УРОВЕНЬ <span id="lvl-num">2</span></h2>
+    <p class="hint">Выбери мутацию</p>
+    <div id="cards" class="cards"></div>
+  </div>
+</div>
+
+<div id="overlay-gameover" class="overlay hidden">
+  <div class="menu-box">
+    <h2 class="go">ПОГЛОЩЁН ОКЕАНОМ</h2>
+    <div id="go-stats" class="go-stats"></div>
+    <button id="btn-restart" class="btn">СНОВА В ОКЕАН</button>
+    <div class="best-line">Enter — быстрый перезапуск</div>
+  </div>
+</div>
+
+<div id="overlay-pause" class="overlay hidden">
+  <div class="menu-box">
+    <h2>ПАУЗА</h2>
+    <p class="hint">P — продолжить</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2;
+const rand = (a, b) => a + Math.random() * (b - a);
+const randi = (a, b) => Math.floor(rand(a, b + 1));
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const dist = (ax, ay, bx, by) => Math.hypot(bx - ax, by - ay);
+const angTo = (ax, ay, bx, by) => Math.atan2(by - ay, bx - ax);
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  canvas.width = W * DPR;
+  canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const WORLD = { w: 4400, h: 2600 };
+const STAGES = ['Малёк', 'Молодь', 'Взрослая рыба', 'Хищник', 'Гигант', 'Левиафан'];
+
+let state = 'menu';
+let time = 0, score = 0, kills = 0, startedAt = 0, pendingLv = 0;
+let best = 0;
+try { best = +localStorage.getItem('fish_best') || 0; } catch (e) {}
+
+const player = {
+  x: WORLD.w / 2, y: WORLD.h / 2, vx: 0, vy: 0, ang: 0, r: 12,
+  hp: 100, level: 1, xp: 0, stage: 0, ph: 0,
+  dashT: 0, dashCd: 0, inv: 0, hitFlash: 0, stats: null
+};
+
+function baseStats() {
+  return { speedMul: 1, dashMul: 1, dashCd: 1, visionMul: 1, maxHp: 100, xpMul: 1, magnet: 0, regen: 0, eatThr: 0, invuln: 0 };
+}
+
+const MUTS = [
+  { id: 'speed', icon: '💧', name: 'Гидродинамика', desc: '+12% к скорости плавания', max: 5, apply: s => { s.speedMul *= 1.12; } },
+  { id: 'dash', icon: '⚡', name: 'Мощные плавники', desc: 'Рывок сильнее, перезарядка −20%', max: 5, apply: s => { s.dashMul *= 1.25; s.dashCd *= 0.8; } },
+  { id: 'vision', icon: '👁️', name: 'Острое зрение', desc: '+25% радиус обзора и дальность тревоги', max: 3, apply: s => { s.visionMul *= 1.25; } },
+  { id: 'hp', icon: '🛡️', name: 'Крепкая чешуя', desc: '+25 к максимуму здоровья и лечение', max: 5, apply: s => { s.maxHp += 25; player.hp = Math.min(s.maxHp, player.hp + 25); } },
+  { id: 'greed', icon: '🎯', name: 'Жадность', desc: '+20% опыта от любой еды', max: 5, apply: s => { s.xpMul *= 1.2; } },
+  { id: 'magnet', icon: '🧲', name: 'Магнетизм', desc: 'Притягивает планктон вокруг себя', max: 3, apply: s => { s.magnet += 90; } },
+  { id: 'regen', icon: '🌿', name: 'Быстрое пищеварение', desc: '+0.6 HP/сек регенерации', max: 4, apply: s => { s.regen += 0.6; } },
+  { id: 'aggr', icon: '🦈', name: 'Хищные клыки', desc: 'Можно глотать рыбу на 6% крупнее', max: 3, apply: s => { s.eatThr += 0.06; } },
+  { id: 'nerves', icon: '🧠', name: 'Нервная система', desc: 'Дольше неуязвимость после урона и рывка', max: 3, apply: s => { s.invuln += 0.35; } }
+];
+const mutCount = {};
+
+const foods = [], meats = [], npcs = [], jellies = [], puffers = [];
+const parts = [], bubbles = [], rings = [], floats = [];
+
+const cam = { x: WORLD.w / 2, y: WORLD.h / 2, shake: 0 };
+const mouse = { x: 0, y: 0 };
+const keys = {};
+
+const PALETTES = [
+  ['#ff9d5c', '#d95f2b'], ['#5cc8ff', '#2b7dd9'], ['#8affc1', '#2bd98a'],
+  ['#c39dff', '#7b4dd9'], ['#ffd75c', '#d9a12b'], ['#ff7d9d', '#d92b62'],
+  ['#9dffe0', '#2bd9b5'], ['#ffb0c8', '#d9628f']
+];
+
+const weeds = [], rocks = [];
+for (let i = 0; i < 70; i++) {
+  weeds.push({ x: rand(40, WORLD.w - 40), h: rand(50, 170), ph: rand(0, TAU), w: rand(3, 7), c: pick(['rgba(29,107,79,0.85)', 'rgba(21,90,95,0.85)', 'rgba(45,120,70,0.8)']) });
+}
+for (let i = 0; i < 26; i++) {
+  rocks.push({ x: rand(0, WORLD.w), r: rand(18, 60), sq: rand(0.4, 0.7), c: pick(['#12324a', '#0e2a40', '#164058']) });
+}
+
+function screenToWorld(mx, my) {
+  return { x: mx - W / 2 + cam.x, y: my - H / 2 + cam.y };
+}
+
+function spawnAway(minDist) {
+  let x = 0, y = 0;
+  for (let i = 0; i < 40; i++) {
+    x = rand(60, WORLD.w - 60);
+    y = rand(60, WORLD.h - 60);
+    if (!minDist || dist(x, y, player.x, player.y) > minDist) break;
+  }
+  return [x, y];
+}
+
+function spawnFood(n, near) {
+  for (let i = 0; i < n; i++) {
+    let x, y;
+    if (near && Math.random() < 0.6) {
+      const a = rand(0, TAU), d = rand(300, 950);
+      x = clamp(player.x + Math.cos(a) * d, 40, WORLD.w - 40);
+      y = clamp(player.y + Math.sin(a) * d, 40, WORLD.h - 40);
+    } else {
+      [x, y] = spawnAway(0);
+    }
+    foods.push({ x, y, r: rand(2, 3.6), ph: rand(0, TAU) });
+  }
+}
+
+function makeFish(r, x, y) {
+  const p = pick(PALETTES);
+  return { x, y, vx: 0, vy: 0, r, ang: rand(0, TAU), c1: p[0], c2: p[1], pattern: randi(0, 2), ph: rand(0, TAU), turn: rand(0, TAU), turnT: 0 };
+}
+
+function spawnNpc(near) {
+  let r;
+  const pr = player.r;
+  const roll = Math.random();
+  if (roll < 0.45) r = pr * rand(0.3, 0.7);
+  else if (roll < 0.85) r = pr * rand(0.75, 1.2);
+  else r = pr * rand(1.3, 2.1);
+  r = clamp(r, 7, 110);
+  let x, y;
+  if (near && Math.random() < 0.6) {
+    const a = rand(0, TAU), d = rand(650, 1100);
+    x = clamp(player.x + Math.cos(a) * d, 60, WORLD.w - 60);
+    y = clamp(player.y + Math.sin(a) * d, 60, WORLD.h - 60);
+  } else {
+    [x, y] = spawnAway(700);
+  }
+  npcs.push(makeFish(r, x, y));
+}
+
+function spawnShoal() {
+  const [x, y] = spawnAway(600);
+  const r = clamp(player.r * rand(0.25, 0.45), 6, 14);
+  for (let i = 0; i < 6; i++) {
+    npcs.push(makeFish(r, clamp(x + rand(-90, 90), 50, WORLD.w - 50), clamp(y + rand(-90, 90), 50, WORLD.h - 50)));
+  }
+}
+
+function spawnJelly() {
+  const [x, y] = spawnAway(500);
+  jellies.push({ x, y, r: rand(16, 34), ph: rand(0, TAU), sting: 0 });
+}
+
+function spawnPuffer() {
+  const [x, y] = spawnAway(500);
+  const p = makeFish(rand(16, 26), x, y);
+  p.puff = 0;
+  puffers.push(p);
+}
+
+function spawnMeat(x, y, r, n) {
+  for (let i = 0; i < n; i++) {
+    meats.push({ x: x + rand(-r, r), y: y + rand(-r, r), vx: rand(-1, 1), vy: rand(-1, 1), r: clamp(r * rand(0.25, 0.45), 3, 14), life: 12 });
+  }
+}
+
+function addParts(x, y, n, color, spd, life, r) {
+  for (let i = 0; i < n; i++) {
+    const a = rand(0, TAU), s = rand(spd * 0.3, spd);
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(life * 0.5, life), maxLife: life, r: rand(r * 0.5, r), color });
+  }
+}
+
+function addRing(x, y, color, vr) {
+  rings.push({ x, y, r: 6, vr, life: 0.6, maxLife: 0.6, color });
+}
+
+function floatText(x, y, txt, color) {
+  floats.push({ x, y, txt, life: 1, color: color || '#cfeaff' });
+}
+
+let actx = null, muted = false;
+function sfx(freq, dur, type, vol, slide) {
+  if (muted) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || 'sine';
+    o.frequency.value = freq;
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), actx.currentTime + dur);
+    g.gain.value = vol || 0.15;
+    g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+function chord(freqs, gap) {
+  freqs.forEach((f, i) => setTimeout(() => sfx(f, 0.2, 'sine', 0.12), i * gap));
+}
+
+function xpNeed(l) { return Math.round(24 * Math.pow(l, 1.35)); }
+function recalcSize() { player.r = 11 + player.stage * 3.5 + player.level * 0.35; }
+
+function gainXp(n) {
+  player.xp += n;
+  score += n * 3;
+  while (player.xp >= xpNeed(player.level)) {
+    player.xp -= xpNeed(player.level);
+    player.level++;
+    pendingLv++;
+  }
+  const ns = Math.min(5, Math.floor((player.level - 1) / 3));
+  if (ns > player.stage) {
+    player.stage = ns;
+    player.hp = Math.min(player.stats.maxHp, player.hp + player.stats.maxHp * 0.4);
+    recalcSize();
+    banner('ЭВОЛЮЦИЯ · ' + STAGES[ns].toUpperCase());
+    addRing(player.x, player.y, 'rgba(140,255,190,0.9)', 260);
+    addParts(player.x, player.y, 26, '#8affc1', 3.5, 0.9, 4);
+    chord([392, 494, 587, 784], 100);
+  }
+  if (pendingLv > 0 && state === 'playing') openLevelUp();
+}
+
+function doDash() {
+  if (state !== 'playing' || player.dashCd > 0) return;
+  player.dashCd = 2 * player.stats.dashCd;
+  player.dashT = 0.2;
+  player.inv = Math.max(player.inv, 0.3 + player.stats.invuln * 0.5);
+  const a = player.ang;
+  const boost = 9 * player.stats.dashMul;
+  player.vx += Math.cos(a) * boost;
+  player.vy += Math.sin(a) * boost;
+  addRing(player.x, player.y, 'rgba(120,210,255,0.8)', 180);
+  sfx(280, 0.16, 'triangle', 0.1, 480);
+}
+
+function hurtPlayer(dmg, fromX, fromY) {
+  if (player.inv > 0 || state !== 'playing') return;
+  player.hp -= dmg;
+  player.inv = 0.9 + player.stats.invuln;
+  player.hitFlash = 1;
+  const a = angTo(fromX, fromY, player.x, player.y);
+  player.vx += Math.cos(a) * 5;
+  player.vy += Math.sin(a) * 5;
+  cam.shake = 12;
+  addParts(player.x, player.y, 12, '#ff8d7a', 3, 0.6, 3.5);
+  sfx(150, 0.22, 'sawtooth', 0.18, -70);
+  if (player.hp <= 0) { player.hp = 0; gameOver(); }
+}
+
+function gameOver() {
+  state = 'gameover';
+  spawnMeat(player.x, player.y, player.r, 6);
+  addParts(player.x, player.y, 30, '#ff8d7a', 4, 1, 4);
+  cam.shake = 18;
+  chord([330, 262, 196, 131], 160);
+  const sc = Math.floor(score);
+  let newRec = false;
+  if (sc > best) { best = sc; newRec = true; try { localStorage.setItem('fish_best', best); } catch (e) {} }
+  const t = Math.floor(time - startedAt);
+  const mm = Math.floor(t / 60), ss = String(t % 60).padStart(2, '0');
+  document.getElementById('go-stats').innerHTML =
+    'Счёт: <b>' + sc + '</b>' + (newRec ? ' 🏆 новый рекорд!' : '') + '<br>' +
+    'Уровень ' + player.level + ' — <b>' + STAGES[player.stage] + '</b><br>' +
+    'Съедено рыб: <b>' + kills + '</b> · Время: <b>' + mm + ':' + ss + '</b><br>' +
+    'Рекорд: ' + best;
+  document.getElementById('overlay-gameover').classList.remove('hidden');
+}
+
+function banner(text) {
+  const b = document.getElementById('banner');
+  b.textContent = text;
+  b.classList.remove('show');
+  void b.offsetWidth;
+  b.classList.add('show');
+}
+
+function openLevelUp() {
+  const avail = MUTS.filter(m => (mutCount[m.id] || 0) < m.max);
+  if (avail.length === 0) {
+    pendingLv = 0;
+    player.hp = Math.min(player.stats.maxHp, player.hp + 30);
+    return;
+  }
+  state = 'levelup';
+  document.getElementById('lvl-num').textContent = player.level;
+  buildCards(avail);
+  document.getElementById('overlay-levelup').classList.remove('hidden');
+  chord([440, 554, 659], 90);
+}
+
+function buildCards(avail) {
+  const shuffled = avail.slice().sort(() => Math.random() - 0.5);
+  const chosen = shuffled.slice(0, 3);
+  const box = document.getElementById('cards');
+  box.innerHTML = '';
+  chosen.forEach(m => {
+    const taken = mutCount[m.id] || 0;
+    const el = document.createElement('div');
+    el.className = 'mut-card';
+    el.innerHTML =
+      '<div class="mut-icon">' + m.icon + '</div>' +
+      '<div class="mut-name">' + m.name + '</div>' +
+      '<div class="mut-desc">' + m.desc + '</div>' +
+      '<div class="mut-pips">' + '●'.repeat(taken) + '○'.repeat(m.max - taken) + '</div>';
+    el.addEventListener('click', () => {
+      m.apply(player.stats);
+      mutCount[m.id] = (mutCount[m.id] || 0) + 1;
+      player.hp = Math.min(player.stats.maxHp, player.hp + 15);
+      addRing(player.x, player.y, 'rgba(140,255,190,0.8)', 160);
+      sfx(660, 0.12, 'sine', 0.1, 220);
+      pendingLv--;
+      if (pendingLv > 0) {
+        document.getElementById('lvl-num').textContent = player.level;
+        buildCards(MUTS.filter(mm => (mutCount[mm.id] || 0) < mm.max));
+      } else {
+        document.getElementById('overlay-levelup').classList.add('hidden');
+        state = 'playing';
+      }
+    });
+    box.appendChild(el);
+  });
+}
+
+function resetGame() {
+  foods.length = 0; meats.length = 0; npcs.length = 0; jellies.length = 0; puffers.length = 0;
+  parts.length = 0; bubbles.length = 0; rings.length = 0; floats.length = 0;
+  for (const k in mutCount) delete mutCount[k];
+  player.stats = baseStats();
+  player.hp = 100; player.level = 1; player.xp = 0; player.stage = 0;
+  player.x = WORLD.w / 2; player.y = WORLD.h / 2;
+  player.vx = player.vy = 0; player.inv = 1.5; player.dashCd = 0; player.dashT = 0; player.hitFlash = 0;
+  recalcSize();
+  score = 0; kills = 0; startedAt = time; pendingLv = 0;
+  cam.x = player.x; cam.y = player.y; cam.shake = 0;
+  spawnFood(160, false);
+  for (let i = 0; i < 26; i++) spawnNpc(false);
+  for (let i = 0; i < 5; i++) spawnJelly();
+  for (let i = 0; i < 2; i++) spawnPuffer();
+}
+
+function updatePlayer(dt) {
+  const s = player.stats;
+  let dx = 0, dy = 0;
+  if (keys.KeyW || keys.ArrowUp) dy -= 1;
+  if (keys.KeyS || keys.ArrowDown) dy += 1;
+  if (keys.KeyA || keys.ArrowLeft) dx -= 1;
+  if (keys.KeyD || keys.ArrowRight) dx += 1;
+  if (dx || dy) {
+    const l = Math.hypot(dx, dy);
+    dx /= l; dy /= l;
+  } else {
+    const t = screenToWorld(mouse.x, mouse.y);
+    const d = dist(player.x, player.y, t.x, t.y);
+    if (d > 14) { dx = (t.x - player.x) / d; dy = (t.y - player.y) / d; }
+  }
+  let sp = 3.3 * s.speedMul * clamp(1 - (player.r - 12) * 0.006, 0.65, 1);
+  if (player.dashT > 0) sp *= 2.6 * s.dashMul;
+  player.vx += (dx * sp - player.vx) * Math.min(1, dt * 6);
+  player.vy += (dy * sp - player.vy) * Math.min(1, dt * 6);
+  player.x += player.vx * dt * 60;
+  player.y += player.vy * dt * 60;
+  if (player.x < player.r) { player.x = player.r; player.vx *= -0.4; }
+  if (player.x > WORLD.w - player.r) { player.x = WORLD.w - player.r; player.vx *= -0.4; }
+  if (player.y < player.r) { player.y = player.r; player.vy *= -0.4; }
+  if (player.y > WORLD.h - player.r) { player.y = WORLD.h - player.r; player.vy *= -0.4; }
+  const spd = Math.hypot(player.vx, player.vy);
+  if (spd > 0.3) player.ang = Math.atan2(player.vy, player.vx);
+  player.hp = Math.min(s.maxHp, player.hp + s.regen * dt);
+  player.inv -= dt;
+  player.dashCd -= dt;
+  player.dashT -= dt;
+  player.hitFlash = Math.max(0, player.hitFlash - dt * 3);
+}
+
+function updateNpc(f, dt) {
+  const vis = 300;
+  let prey = null, preyD = 1e9, threat = null, thrD = 1e9;
+  const consider = o => {
+    const d = dist(f.x, f.y, o.x, o.y);
+    if (d > vis) return;
+    if (o.r < f.r * 0.8 && d < preyD) { prey = o; preyD = d; }
+    if (o.r > f.r * 1.25 && d < thrD) { threat = o; thrD = d; }
+  };
+  for (const o of npcs) if (o !== f) consider(o);
+  if (state === 'playing') consider(player);
+  let sp = clamp(3.4 - f.r * 0.02, 1.2, 3.0);
+  let tx, ty;
+  if (threat) {
+    const a = angTo(threat.x, threat.y, f.x, f.y);
+    tx = Math.cos(a); ty = Math.sin(a);
+    sp *= 1.08;
+  } else if (prey) {
+    const a = angTo(f.x, f.y, prey.x, prey.y);
+    tx = Math.cos(a); ty = Math.sin(a);
+    sp *= 1.22;
+  } else {
+    f.turnT -= dt;
+    if (f.turnT <= 0) { f.turnT = rand(1, 3); f.turn = rand(0, TAU); }
+    let a = f.turn;
+    const m = 260;
+    if (f.x < m || f.x > WORLD.w - m || f.y < m || f.y > WORLD.h - m) {
+      a = angTo(f.x, f.y, WORLD.w / 2, WORLD.h / 2);
+    }
+    tx = Math.cos(a); ty = Math.sin(a);
+  }
+  f.vx += (tx * sp - f.vx) * Math.min(1, dt * 3);
+  f.vy += (ty * sp - f.vy) * Math.min(1, dt * 3);
+  f.x += f.vx * dt * 60;
+  f.y += f.vy * dt * 60;
+  f.x = clamp(f.x, f.r, WORLD.w - f.r);
+  f.y = clamp(f.y, f.r, WORLD.h - f.r);
+  const spd = Math.hypot(f.vx, f.vy);
+  if (spd > 0.15) f.ang = Math.atan2(f.vy, f.vx);
+  if (state !== 'menu' && dist(f.x, f.y, player.x, player.y) > 2100 && Math.random() < 0.005) {
+    f.dead = true;
+  }
+}
+
+function updateJelly(j, dt) {
+  j.x += Math.cos(time * 0.3 + j.ph) * 0.35 * dt * 60;
+  j.y += Math.sin(time * 0.45 + j.ph) * 0.3 * dt * 60;
+  j.x = clamp(j.x, 40, WORLD.w - 40);
+  j.y = clamp(j.y, 40, WORLD.h - 40);
+  j.sting -= dt;
+}
+
+function updatePuffer(p, dt) {
+  updateNpc(p, dt);
+  p.dead = false;
+  const d = dist(p.x, p.y, player.x, player.y);
+  const target = (state === 'playing' && d < 150) ? 1 : 0;
+  p.puff = lerp(p.puff, target, Math.min(1, dt * 5));
+}
+
+function updateCollisionsPlayer() {
+  for (let i = foods.length - 1; i >= 0; i--) {
+    const f = foods[i];
+    if (dist(player.x, player.y, f.x, f.y) < player.r + f.r + 3) {
+      foods.splice(i, 1);
+      const xp = rand(2.5, 4.5) * player.stats.xpMul;
+      gainXp(xp);
+      addParts(f.x, f.y, 4, '#aaff9d', 1.5, 0.4, 2);
+      floatText(f.x, f.y - 8, '+' + Math.round(xp), '#aaff9d');
+      sfx(rand(560, 700), 0.06, 'sine', 0.07, 180);
+    }
+  }
+  for (let i = meats.length - 1; i >= 0; i--) {
+    const m = meats[i];
+    if (dist(player.x, player.y, m.x, m.y) < player.r + m.r + 3) {
+      meats.splice(i, 1);
+      const xp = m.r * 2.2 * player.stats.xpMul;
+      gainXp(xp);
+      addParts(m.x, m.y, 6, '#ffb09d', 2, 0.5, 2.5);
+      floatText(m.x, m.y - 8, '+' + Math.round(xp), '#ffc9a9');
+      sfx(rand(380, 460), 0.09, 'sine', 0.1, 150);
+    }
+  }
+  const thr = 0.85 + player.stats.eatThr;
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    const f = npcs[i];
+    if (f.r < player.r * thr && dist(player.x, player.y, f.x, f.y) < player.r * 1.3 + f.r * 0.5) {
+      npcs.splice(i, 1);
+      kills++;
+      const xp = f.r * 1.6 * player.stats.xpMul;
+      gainXp(xp);
+      spawnMeat(f.x, f.y, f.r, 2);
+      addParts(f.x, f.y, 8 + f.r * 0.3, '#ff9d7a', 2.5, 0.6, f.r * 0.14);
+      cam.shake = Math.max(cam.shake, 3 + f.r * 0.06);
+      floatText(f.x, f.y - 10, '+' + Math.round(xp), '#ffd75c');
+      sfx(rand(240, 330), 0.12, 'triangle', 0.13, 120);
+    }
+  }
+  for (const f of npcs) {
+    const d = dist(player.x, player.y, f.x, f.y);
+    if (d < player.r + f.r) {
+      if (f.r > player.r * 1.15) {
+        hurtPlayer(Math.min(60, 14 + f.r * 0.5), f.x, f.y);
+      } else if (f.r > player.r * thr) {
+        const a = angTo(f.x, f.y, player.x, player.y);
+        player.vx += Math.cos(a) * 1.5;
+        player.vy += Math.sin(a) * 1.5;
+        f.vx -= Math.cos(a) * 1.2;
+        f.vy -= Math.sin(a) * 1.2;
+      }
+    }
+  }
+  for (const j of jellies) {
+    if (dist(player.x, player.y, j.x, j.y) < player.r + j.r * 1.2 && j.sting <= 0) {
+      j.sting = 0.55;
+      hurtPlayer(9, j.x, j.y);
+    }
+  }
+  for (const p of puffers) {
+    const pr = p.r * (1 + 0.7 * p.puff);
+    const d = dist(player.x, player.y, p.x, p.y);
+    if (p.puff > 0.5 && d < player.r + pr) {
+      hurtPlayer(18, p.x, p.y);
+    } else if (p.puff <= 0.5 && p.r < player.r * (0.85 + player.stats.eatThr) && d < player.r * 1.3 + p.r * 0.5) {
+      p.dead = true;
+      kills++;
+      const xp = p.r * 1.8 * player.stats.xpMul;
+      gainXp(xp);
+      spawnMeat(p.x, p.y, p.r, 3);
+      addParts(p.x, p.y, 14, '#ffe08a', 2.5, 0.7, 3.5);
+      floatText(p.x, p.y - 10, '+' + Math.round(xp), '#ffd75c');
+      sfx(200, 0.15, 'triangle', 0.13, 100);
+    }
+  }
+}
+
+function updateCollisionsNpcs() {
+  for (let i = puffers.length - 1; i >= 0; i--) if (puffers[i].dead) puffers.splice(i, 1);
+  for (let i = npcs.length - 1; i >= 0; i--) {
+    const a = npcs[i];
+    if (a.dead) { npcs.splice(i, 1); continue; }
+    for (let j = npcs.length - 1; j > i; j--) {
+      const b = npcs[j];
+      if (b.dead) continue;
+      if (a.r > b.r * 1.2 && dist(a.x, a.y, b.x, b.y) < a.r * 1.1 + b.r * 0.5) {
+        npcs.splice(j, 1);
+        spawnMeat(b.x, b.y, b.r, 2);
+        addParts(b.x, b.y, 6 + b.r * 0.2, '#ff9d7a', 2, 0.5, b.r * 0.12);
+      }
+    }
+  }
+  for (let i = npcs.length - 1; i >= 0; i--) if (npcs[i].dead) npcs.splice(i, 1);
+}
+
+function maintainPop() {
+  const target = 24 + Math.min(14, player.level);
+  if (npcs.length < target) {
+    if (Math.random() < 0.03 && npcs.length < target - 4) spawnShoal();
+    else if (Math.random() < 0.1) spawnNpc(true);
+  }
+  if (foods.length < 160 && Math.random() < 0.4) spawnFood(1, true);
+  if (jellies.length < 3 + Math.floor(player.level / 3) && Math.random() < 0.012) spawnJelly();
+  if (puffers.length < 2 && Math.random() < 0.006) spawnPuffer();
+}
+
+function updateFoods(dt) {
+  const s = player.stats;
+  const magRange = player.r + s.magnet;
+  for (const f of foods) {
+    f.x += Math.sin(time * 0.7 + f.ph) * 0.15 * dt * 60;
+    f.y += Math.cos(time * 0.5 + f.ph) * 0.1 * dt * 60;
+    if (state === 'playing' && s.magnet > 0) {
+      const d = dist(f.x, f.y, player.x, player.y);
+      if (d < magRange && d > 1) {
+        const pull = 4.5 * (1 - d / magRange) + 0.6;
+        f.x += (player.x - f.x) / d * pull * dt * 60;
+        f.y += (player.y - f.y) / d * pull * dt * 60;
+      }
+    }
+  }
+}
+
+function updateMeats(dt) {
+  for (let i = meats.length - 1; i >= 0; i--) {
+    const m = meats[i];
+    m.x += m.vx * dt * 60;
+    m.y += m.vy * dt * 60;
+    m.vx *= 0.95; m.vy *= 0.95;
+    m.y -= 0.15 * dt * 60;
+    m.life -= dt;
+    if (m.life <= 0) meats.splice(i, 1);
+  }
+}
+
+function updateParts(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i];
+    p.x += p.vx * dt * 60;
+    p.y += p.vy * dt * 60;
+    p.vx *= 0.94; p.vy *= 0.94;
+    p.life -= dt;
+    if (p.life <= 0) parts.splice(i, 1);
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i];
+    r.r += r.vr * dt;
+    r.life -= dt;
+    if (r.life <= 0) rings.splice(i, 1);
+  }
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i];
+    f.y -= 26 * dt;
+    f.life -= dt * 0.9;
+    if (f.life <= 0) floats.splice(i, 1);
+  }
+}
+
+function updateBubbles(dt) {
+  if (bubbles.length < 40 && Math.random() < 0.15) {
+    bubbles.push({
+      x: cam.x + rand(-W / 2, W / 2),
+      y: cam.y + H / 2 + 20,
+      r: rand(1.5, 5), vy: rand(0.5, 1.3), ph: rand(0, TAU)
+    });
+  }
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    b.y -= b.vy * dt * 60;
+    b.x += Math.sin(time * 2 + b.ph) * 0.4;
+    if (b.y < 10 || b.x < cam.x - W || b.x > cam.x + W) bubbles.splice(i, 1);
+  }
+}
+
+function updateCamera(dt) {
+  if (state === 'menu') {
+    cam.x = WORLD.w / 2 + Math.sin(time * 0.05) * 320;
+    cam.y = WORLD.h / 2 + Math.cos(time * 0.04) * 200;
+  } else {
+    cam.x = lerp(cam.x, player.x, 1 - Math.pow(0.002, dt));
+    cam.y = lerp(cam.y, player.y, 1 - Math.pow(0.002, dt));
+  }
+  cam.x = clamp(cam.x, W / 2, WORLD.w - W / 2);
+  cam.y = clamp(cam.y, H / 2, WORLD.h - H / 2);
+  cam.shake = Math.max(0, cam.shake - dt * 40);
+}
+
+function update(dt) {
+  if (state === 'paused' || state === 'levelup') return;
+  time += dt;
+  if (state === 'playing') {
+    updatePlayer(dt);
+    updateCollisionsPlayer();
+  }
+  for (const f of npcs) updateNpc(f, dt);
+  for (const j of jellies) updateJelly(j, dt);
+  for (const p of puffers) updatePuffer(p, dt);
+  updateCollisionsNpcs();
+  maintainPop();
+  updateFoods(dt);
+  updateMeats(dt);
+  updateParts(dt);
+  updateBubbles(dt);
+  updateCamera(dt);
+}
+
+function waterColor(y) {
+  const t = clamp(y / WORLD.h, 0, 1);
+  return 'rgb(' + Math.round(lerp(56, 4, t)) + ',' + Math.round(lerp(146, 20, t)) + ',' + Math.round(lerp(190, 42, t)) + ')';
+}
+
+function drawFish(g, f, isPlayer) {
+  const r = f.r;
+  g.save();
+  g.translate(f.x, f.y);
+  g.rotate(f.ang);
+  if (Math.cos(f.ang) < 0) g.scale(1, -1);
+  const spd = Math.hypot(f.vx, f.vy);
+  const wag = Math.sin(time * (6 + spd * 2) * (f.wagF || 1) + f.ph) * (0.2 + Math.min(0.35, spd * 0.08));
+  g.fillStyle = f.c2;
+  g.beginPath();
+  g.moveTo(-r * 1.2, 0);
+  g.quadraticCurveTo(-r * 1.9, -r * 0.9 + wag * r, -r * 2.2, -r * 0.7 + wag * r * 2);
+  g.quadraticCurveTo(-r * 1.7, wag * r, -r * 2.2, r * 0.7 + wag * r * 2);
+  g.quadraticCurveTo(-r * 1.9, r * 0.9 + wag * r, -r * 1.2, 0);
+  g.fill();
+  const grad = g.createLinearGradient(0, -r, 0, r);
+  grad.addColorStop(0, f.c1);
+  grad.addColorStop(1, f.c2);
+  g.fillStyle = grad;
+  g.beginPath();
+  g.ellipse(0, 0, r * 1.45, r * 0.95, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = f.c2;
+  g.beginPath();
+  g.moveTo(-r * 0.5, -r * 0.75);
+  g.quadraticCurveTo(0, -r * 1.7, r * 0.55, -r * 0.7);
+  g.closePath();
+  g.fill();
+  g.beginPath();
+  g.moveTo(r * 0.15, r * 0.35);
+  g.quadraticCurveTo(-r * 0.45, r * 1.15 + wag * r * 0.5, r * 0.55, r * 0.55);
+  g.closePath();
+  g.fill();
+  if (f.pattern === 1) {
+    g.strokeStyle = 'rgba(0,0,0,0.16)';
+    g.lineWidth = Math.max(1.5, r * 0.18);
+    for (let i = -1; i <= 1; i++) {
+      g.beginPath();
+      g.arc(i * r * 0.55, 0, r * 0.78, -1.1, 1.1);
+      g.stroke();
+    }
+  } else if (f.pattern === 2) {
+    g.fillStyle = 'rgba(255,255,255,0.22)';
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.arc(-r * 0.6 + i * r * 0.6, (i % 2 ? -0.28 : 0.3) * r, r * 0.17, 0, TAU);
+      g.fill();
+    }
+  }
+  g.fillStyle = 'rgba(255,255,255,0.15)';
+  g.beginPath();
+  g.ellipse(0, r * 0.4, r * 1.2, r * 0.4, 0, 0, TAU);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(r * 0.85, -r * 0.22, Math.max(2, r * 0.24), 0, TAU);
+  g.fill();
+  g.fillStyle = '#0a1520';
+  g.beginPath();
+  g.arc(r * 0.93, -r * 0.22, Math.max(1, r * 0.12), 0, TAU);
+  g.fill();
+  g.restore();
+}
+
+function drawJelly(g, j) {
+  const r = j.r;
+  const pulse = 1 + Math.sin(time * 2 + j.ph) * 0.08;
+  g.save();
+  g.translate(j.x, j.y);
+  const glow = g.createRadialGradient(0, 0, 0, 0, 0, r * 2.2);
+  glow.addColorStop(0, 'rgba(255,140,220,0.22)');
+  glow.addColorStop(1, 'rgba(255,140,220,0)');
+  g.fillStyle = glow;
+  g.beginPath();
+  g.arc(0, 0, r * 2.2, 0, TAU);
+  g.fill();
+  g.globalAlpha = 0.8;
+  g.strokeStyle = 'rgba(255,170,230,0.8)';
+  g.lineWidth = 2.5;
+  for (let i = -2; i <= 2; i++) {
+    const sw = Math.sin(time * 3 + j.ph + i) * r * 0.35;
+    g.beginPath();
+    g.moveTo(i * r * 0.35, r * 0.25);
+    g.quadraticCurveTo(i * r * 0.35 + sw, r * 1.1, i * r * 0.3 + sw * 1.6, r * 1.8);
+    g.stroke();
+  }
+  const grad = g.createLinearGradient(0, -r, 0, r * 0.4);
+  grad.addColorStop(0, '#ffb5ec');
+  grad.addColorStop(1, '#b06be0');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, r * pulse, Math.PI, 0);
+  g.quadraticCurveTo(r * pulse * 0.5, r * 0.4, 0, r * 0.32);
+  g.quadraticCurveTo(-r * pulse * 0.5, r * 0.4, -r * pulse, 0);
+  g.fill();
+  g.restore();
+}
+
+function drawPuffer(g, p) {
+  const r = p.r * (1 + 0.7 * p.puff);
+  g.save();
+  g.translate(p.x, p.y);
+  if (p.puff > 0.1) {
+    g.strokeStyle = '#e8d38a';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * TAU;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
+      g.lineTo(Math.cos(a) * r * 1.3, Math.sin(a) * r * 1.3);
+      g.stroke();
+    }
+  }
+  const grad = g.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.2, 0, 0, r);
+  grad.addColorStop(0, '#ffe9a8');
+  grad.addColorStop(1, '#c9a145');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(0, 0, r, 0, TAU);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.arc(r * 0.35, -r * 0.25, Math.max(2.5, r * 0.2), 0, TAU);
+  g.arc(-r * 0.35, -r * 0.25, Math.max(2.5, r * 0.2), 0, TAU);
+  g.fill();
+  g.fillStyle = '#0a1520';
+  g.beginPath();
+  g.arc(r * 0.4, -r * 0.25, Math.max(1.2, r * 0.1), 0, TAU);
+  g.arc(-r * 0.3, -r * 0.25, Math.max(1.2, r * 0.1), 0, TAU);
+  g.fill();
+  g.strokeStyle = '#a5793a';
+  g.lineWidth = Math.max(1.5, r * 0.09);
+  g.beginPath();
+  g.arc(0, r * 0.25, r * 0.22, 0.3, Math.PI - 0.3);
+  g.stroke();
+  g.restore();
+}
+
+function drawWarnings() {
+  if (state !== 'playing') return;
+  const range = 700 * player.stats.visionMul;
+  for (const f of npcs) {
+    if (f.r <= player.r * 1.15) continue;
+    const d = dist(f.x, f.y, player.x, player.y);
+    if (d > range) continue;
+    const sx = f.x - cam.x + W / 2, sy = f.y - cam.y + H / 2;
+    const m = 40;
+    if (sx > m && sx < W - m && sy > m && sy < H - m) continue;
+    const a = angTo(player.x, player.y, f.x, f.y);
+    const cxp = Math.cos(a), cyp = Math.sin(a);
+    const t = Math.min((W / 2 - m) / Math.max(Math.abs(cxp), 1e-6), (H / 2 - m) / Math.max(Math.abs(cyp), 1e-6));
+    const px = W / 2 + cxp * t, py = H / 2 + cyp * t;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(a);
+    ctx.globalAlpha = clamp(1.1 - d / range, 0.25, 0.9);
+    ctx.fillStyle = '#ff5d5d';
+    ctx.beginPath();
+    ctx.moveTo(16, 0);
+    ctx.lineTo(-9, -10);
+    ctx.lineTo(-9, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function draw() {
+  const shX = cam.shake > 0 ? rand(-1, 1) * cam.shake : 0;
+  const shY = cam.shake > 0 ? rand(-1, 1) * cam.shake : 0;
+  ctx.save();
+  ctx.translate(shX, shY);
+
+  const topY = cam.y - H / 2, botY = cam.y + H / 2;
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, waterColor(topY));
+  bg.addColorStop(1, waterColor(botY));
+  ctx.fillStyle = bg;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+
+  if (cam.y < 1100) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const a0 = 0.05 * clamp(1 - cam.y / 1100, 0, 1);
+    for (let i = 0; i < 7; i++) {
+      const sx = i * 760 + 180 - cam.x * 0.9 + W / 2 * 0.55;
+      const g2 = ctx.createLinearGradient(sx, 0, sx + 80, H);
+      g2.addColorStop(0, 'rgba(190,235,255,' + a0 + ')');
+      g2.addColorStop(1, 'rgba(190,235,255,0)');
+      ctx.fillStyle = g2;
+      ctx.beginPath();
+      ctx.moveTo(sx - 50, -10);
+      ctx.lineTo(sx + 70, -10);
+      ctx.lineTo(sx + 180, H + 10);
+      ctx.lineTo(sx - 60, H + 10);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  const sy = -cam.y + H / 2;
+  if (sy > -40 && sy < H) {
+    ctx.fillStyle = 'rgba(150,220,255,0.1)';
+    ctx.fillRect(-20, -20, W + 40, Math.max(0, sy + 20));
+    ctx.strokeStyle = 'rgba(200,240,255,0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = -20; x <= W + 20; x += 24) {
+      const wy = sy + Math.sin((x + cam.x) * 0.02 + time * 1.6) * 6;
+      if (x === -20) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+    }
+    ctx.stroke();
+  }
+
+  const sandY = WORLD.h - 90 - cam.y + H / 2;
+  if (sandY < H) {
+    const sg = ctx.createLinearGradient(0, sandY, 0, H);
+    sg.addColorStop(0, '#2b4a63');
+    sg.addColorStop(1, '#0c2436');
+    ctx.fillStyle = sg;
+    ctx.fillRect(-20, sandY, W + 40, H - sandY + 20);
+    for (const rk of rocks) {
+      const rx = rk.x - cam.x + W / 2;
+      if (rx < -80 || rx > W + 80) continue;
+      ctx.fillStyle = rk.c;
+      ctx.beginPath();
+      ctx.ellipse(rx, WORLD.h - 40 - cam.y + H / 2, rk.r, rk.r * rk.sq, 0, Math.PI, 0);
+      ctx.fill();
+    }
+  }
+
+  const baseY = WORLD.h - cam.y + H / 2;
+  ctx.lineCap = 'round';
+  for (const wd of weeds) {
+    const sx = wd.x - cam.x + W / 2;
+    if (sx < -80 || sx > W + 80 || baseY < -50 || baseY - wd.h > H + 50) continue;
+    const sway = Math.sin(time * 1.1 + wd.ph) * wd.h * 0.18;
+    ctx.strokeStyle = wd.c;
+    ctx.lineWidth = wd.w;
+    ctx.beginPath();
+    ctx.moveTo(sx, baseY);
+    ctx.quadraticCurveTo(sx + sway * 0.4, baseY - wd.h * 0.55, sx + sway, baseY - wd.h);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = 'rgba(190,255,150,0.85)';
+  for (const f of foods) {
+    const sx = f.x - cam.x + W / 2, syy = f.y - cam.y + H / 2;
+    if (sx < -10 || sx > W + 10 || syy < -10 || syy > H + 10) continue;
+    ctx.beginPath();
+    ctx.arc(sx, syy, f.r, 0, TAU);
+    ctx.fill();
+  }
+
+  for (const m of meats) {
+    const alpha = clamp(m.life / 3, 0.15, 1);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ff9d8a';
+    ctx.beginPath();
+    ctx.arc(m.x - cam.x + W / 2, m.y - cam.y + H / 2, m.r, 0, TAU);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  for (const p of puffers) {
+    const sx = p.x - cam.x + W / 2;
+    if (sx < -140 || sx > W + 140) continue;
+    drawPuffer(ctx, p);
+  }
+  for (const j of jellies) {
+    const sx = j.x - cam.x + W / 2;
+    if (sx < -120 || sx > W + 120) continue;
+    drawJelly(ctx, j);
+  }
+  for (const f of npcs) {
+    const sx = f.x - cam.x + W / 2;
+    if (sx < -f.r * 3 || sx > W + f.r * 3) continue;
+    drawFish(ctx, f, false);
+  }
+
+  if (state !== 'menu' && state !== 'gameover') {
+    if (player.inv > 0 && Math.sin(time * 30) > 0) ctx.globalAlpha = 0.45;
+    if (player.hitFlash > 0) {
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,90,90,0.9)';
+      ctx.shadowBlur = 22;
+    } else {
+      ctx.save();
+      ctx.shadowColor = 'rgba(140,220,255,0.7)';
+      ctx.shadowBlur = 16;
+    }
+    drawFish(ctx, player, true);
+    ctx.restore();
+    if (player.hp < player.stats.maxHp * 0.999) {
+      const bw = player.r * 2.4;
+      const bx = player.x - cam.x + W / 2 - bw / 2;
+      const by = player.y - cam.y + H / 2 - player.r * 2.2;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(bx, by, bw, 5);
+      ctx.fillStyle = player.hp < player.stats.maxHp * 0.3 ? '#ff5d5d' : '#7dff8a';
+      ctx.fillRect(bx + 1, by + 1, (bw - 2) * clamp(player.hp / player.stats.maxHp, 0, 1), 3);
+    }
+  }
+
+  for (const p of parts) {
+    ctx.globalAlpha = clamp(p.life / p.maxLife, 0, 1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x - cam.x + W / 2, p.y - cam.y + H / 2, p.r, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  for (const r of rings) {
+    ctx.globalAlpha = clamp(r.life / r.maxLife, 0, 1) * 0.8;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(r.x - cam.x + W / 2, r.y - cam.y + H / 2, r.r, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = 'rgba(220,245,255,0.35)';
+  for (const b of bubbles) {
+    ctx.beginPath();
+    ctx.arc(b.x - cam.x + W / 2, b.y - cam.y + H / 2, b.r, 0, TAU);
+    ctx.fill();
+  }
+
+  ctx.font = '700 13px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  for (const f of floats) {
+    ctx.globalAlpha = clamp(f.life, 0, 1);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.txt, f.x - cam.x + W / 2, f.y - cam.y + H / 2);
+  }
+  ctx.globalAlpha = 1;
+
+  drawWarnings();
+  ctx.restore();
+
+  const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.42, W / 2, H / 2, Math.max(W, H) * 0.72);
+  vg.addColorStop(0, 'rgba(0,10,20,0)');
+  vg.addColorStop(1, 'rgba(0,10,20,0.45)');
+  ctx.fillStyle = vg;
+  ctx.fillRect(0, 0, W, H);
+
+  if (state === 'playing' && player.hp < player.stats.maxHp * 0.3) {
+    const dg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7);
+    const da = 0.1 + 0.07 * Math.sin(time * 6);
+    dg.addColorStop(0, 'rgba(255,40,40,0)');
+    dg.addColorStop(1, 'rgba(255,40,40,' + da + ')');
+    ctx.fillStyle = dg;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  drawMinimap();
+  updateHud();
+}
+
+const mmCanvas = document.getElementById('minimap');
+const mg = mmCanvas.getContext('2d');
+function drawMinimap() {
+  mg.clearRect(0, 0, mmCanvas.width, mmCanvas.height);
+  mg.fillStyle = 'rgba(2,18,32,0.65)';
+  mg.fillRect(0, 0, mmCanvas.width, mmCanvas.height);
+  const kx = mmCanvas.width / WORLD.w, ky = mmCanvas.height / WORLD.h;
+  mg.fillStyle = 'rgba(150,255,170,0.4)';
+  for (const f of foods) mg.fillRect(f.x * kx, f.y * ky, 1, 1);
+  for (const j of jellies) {
+    mg.fillStyle = 'rgba(230,140,255,0.9)';
+    mg.fillRect(j.x * kx - 1, j.y * ky - 1, 2.5, 2.5);
+  }
+  for (const f of npcs) {
+    mg.fillStyle = f.r > player.r * 1.15 ? 'rgba(255,93,93,0.95)' : f.r < player.r * 0.85 ? 'rgba(140,255,170,0.9)' : 'rgba(200,210,220,0.8)';
+    const s = clamp(f.r * 0.22, 1.5, 5);
+    mg.fillRect(f.x * kx - s / 2, f.y * ky - s / 2, s, s);
+  }
+  if (state !== 'menu' && state !== 'gameover') {
+    mg.fillStyle = '#fff';
+    mg.beginPath();
+    mg.arc(player.x * kx, player.y * ky, 3, 0, TAU);
+    mg.fill();
+  }
+  mg.strokeStyle = 'rgba(120,200,255,0.5)';
+  mg.lineWidth = 1;
+  mg.strokeRect(cam.x * kx - W / 2 * kx, cam.y * ky - H / 2 * ky, W * kx, H * ky);
+}
+
+const hpBar = document.getElementById('hp-bar');
+const xpBar = document.getElementById('xp-bar');
+const dashBar = document.getElementById('dash-bar');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const stageName = document.getElementById('stage-name');
+const lvlName = document.getElementById('lvl-name');
+function updateHud() {
+  if (state === 'menu' || !player.stats) return;
+  hpBar.style.width = clamp(player.hp / player.stats.maxHp * 100, 0, 100) + '%';
+  xpBar.style.width = clamp(player.xp / xpNeed(player.level) * 100, 0, 100) + '%';
+  dashBar.style.width = clamp((1 - Math.max(0, player.dashCd) / (2 * player.stats.dashCd)) * 100, 0, 100) + '%';
+  stageName.textContent = STAGES[player.stage];
+  lvlName.textContent = 'Ур. ' + player.level;
+  scoreEl.textContent = Math.floor(score);
+  bestEl.textContent = 'Рекорд: ' + Math.max(best, Math.floor(score));
+}
+
+document.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+canvas.addEventListener('mousedown', () => doDash());
+canvas.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  mouse.x = t.clientX; mouse.y = t.clientY;
+  doDash();
+  e.preventDefault();
+}, { passive: false });
+canvas.addEventListener('touchmove', e => {
+  const t = e.touches[0];
+  mouse.x = t.clientX; mouse.y = t.clientY;
+  e.preventDefault();
+}, { passive: false });
+
+function togglePause() {
+  if (state === 'playing') {
+    state = 'paused';
+    document.getElementById('overlay-pause').classList.remove('hidden');
+  } else if (state === 'paused') {
+    state = 'playing';
+    document.getElementById('overlay-pause').classList.add('hidden');
+  }
+}
+
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { doDash(); e.preventDefault(); }
+  if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
+  if (e.code === 'KeyM') {
+    muted = !muted;
+    banner(muted ? '🔇 ЗВУК ВЫКЛ' : '🔊 ЗВУК ВКЛ');
+  }
+  if (e.code === 'Enter') {
+    if (state === 'menu' || state === 'gameover') startGame();
+  }
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'playing') togglePause();
+});
+
+function startGame() {
+  resetGame();
+  state = 'playing';
+  document.getElementById('overlay-menu').classList.add('hidden');
+  document.getElementById('overlay-gameover').classList.add('hidden');
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('controls-hint').classList.remove('hidden');
+  setTimeout(() => document.getElementById('controls-hint').style.opacity = '0', 7000);
+  banner('ЕШЬ ТЕХ, КТО МЕНЬШЕ!');
+  sfx(520, 0.15, 'sine', 0.1, 260);
+}
+
+document.getElementById('btn-start').addEventListener('click', startGame);
+document.getElementById('btn-restart').addEventListener('click', startGame);
+
+if (best > 0) document.getElementById('best-line').textContent = 'Твой рекорд: ' + best;
+
+resetGame();
+let last = performance.now();
+function loop(ts) {
+  const dt = Math.min(0.033, (ts - last) / 1000) || 0.016;
+  last = ts;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
